@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ausgeh-Erfahrungen & Wünsche</title>
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+    // Supabase aus Environment Variables (Vercel)
+    const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+    const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY;
+    const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    // DOM Elemente
+    const postForm = document.getElementById('postForm');
+    const wishForm = document.getElementById('wishForm');
+    const postsContainer = document.getElementById('posts');
+    const wishesContainer = document.getElementById('wishes');
+
+    // Posts laden
+    async function loadPosts() {
+      const { data } = await supabase
+        .from('posts')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      postsContainer.innerHTML = data.map(p => `
+        <div class="post-box">
+          <p>${p.content}</p>
+          <small>– ${p.nickname || 'Anonym'}</small>
+        </div>
+      `).join('');
+    }
+
+    // Wishes laden
+    async function loadWishes() {
+      const { data } = await supabase
+        .from('wishes')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      wishesContainer.innerHTML = data.map(w => `
+        <div class="wish-box">
+          <p>${w.content}</p>
+          <small>– ${w.nickname || 'Anonym'}</small>
+        </div>
+      `).join('');
+    }
+
+    // Eigene Posts sofort anzeigen + in DB speichern
+    postForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nickname = document.getElementById('nickname').value;
+      const content = document.getElementById('content').value;
+
+      const { data, error } = await supabase.from('posts').insert([{ nickname, content }]);
+      if (!error && data.length > 0) {
+        const p = data[0];
+        postsContainer.insertAdjacentHTML('afterbegin', `
+          <div class="post-box">
+            <p>${p.content}</p>
+            <small>– ${p.nickname || 'Anonym'}</small>
+          </div>
+        `);
+        document.getElementById('content').value = '';
+      }
+    });
+
+    // Eigene Wishes sofort anzeigen + in DB speichern
+    wishForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nickname = document.getElementById('wishNickname').value;
+      const content = document.getElementById('wishContent').value;
+
+      const { data, error } = await supabase.from('wishes').insert([{ nickname, content }]);
+      if (!error && data.length > 0) {
+        const w = data[0];
+        wishesContainer.insertAdjacentHTML('afterbegin', `
+          <div class="wish-box">
+            <p>${w.content}</p>
+            <small>– ${w.nickname || 'Anonym'}</small>
+          </div>
+        `);
+        document.getElementById('wishContent').value = '';
+      }
+    });
+
+    // Realtime für Posts
+    supabase.channel('realtime-posts')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, payload => {
+        const p = payload.new;
+        postsContainer.insertAdjacentHTML('afterbegin', `
+          <div class="post-box">
+            <p>${p.content}</p>
+            <small>– ${p.nickname || 'Anonym'}</small>
+          </div>
+        `);
+      })
+      .subscribe();
+
+    // Realtime für Wishes
+    supabase.channel('realtime-wishes')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'wishes' }, payload => {
+        const w = payload.new;
+        wishesContainer.insertAdjacentHTML('afterbegin', `
+          <div class="wish-box">
+            <p>${w.content}</p>
+            <small>– ${w.nickname || 'Anonym'}</small>
+          </div>
+        `);
+      })
+      .subscribe();
+
+    // Initiales Laden
+    loadPosts();
+    loadWishes();
+  </script>
+
+  <style>
+    body { font-family: sans-serif; max-width: 600px; margin: auto; padding: 1rem; }
+    .post-box { border: 1px solid #4da6ff; background-color: #e6f2ff; padding: 10px; margin-bottom: 10px; border-radius: 8px; }
+    .wish-box { border: 1px solid #4dff88; background-color: #e6ffee; padding: 10px; margin-bottom: 10px; border-radius: 8px; }
+    form input, form textarea { width: 100%; margin-bottom: 10px; padding: 8px; box-sizing: border-box; }
+    form button { padding: 8px 16px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Teile deine Ausgeh-Erfahrung als Queere Person in Zürich</h1>
+  <form id="postForm">
+    <input type="text" id="nickname" placeholder="Pseudonym (optional)">
+    <textarea id="content" placeholder="Erzähle deine Geschichte..." required rows="5"></textarea>
+    <button type="submit">Absenden</button>
+  </form>
+  <h2>Erfahrungen anderer</h2>
+  <div id="posts"></div>
+
+  <hr>
+
+  <h1>Teile deine Wünsche an das Zürcher Nachtleben</h1>
+  <form id="wishForm">
+    <input type="text" id="wishNickname" placeholder="Pseudonym (optional)">
+    <textarea id="wishContent" placeholder="Deinen Wunsch hier..." required rows="5"></textarea>
+    <button type="submit">Absenden</button>
+  </form>
+  <h2>Wünsche anderer</h2>
+  <div id="wishes"></div>
+</body>
+</html>
